@@ -1,0 +1,590 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>数独游戏</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+            font-family: Arial, sans-serif;
+        }
+
+        body {
+            min-height: 100vh;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            padding: 20px;
+        }
+
+        .game-container {
+            background: #fff;
+            padding: 30px;
+            border-radius: 15px;
+            box-shadow: 0 10px 30px rgba(0,0,0,0.2);
+            text-align: center;
+            max-width: 500px;
+            width: 100%;
+        }
+
+        h1 {
+            color: #333;
+            margin-bottom: 20px;
+            font-size: 28px;
+        }
+
+        .info {
+            display: flex;
+            justify-content: space-between;
+            margin-bottom: 15px;
+            font-size: 18px;
+            font-weight: bold;
+            color: #555;
+        }
+
+        .sudoku-board {
+            display: grid;
+            grid-template-columns: repeat(9, 50px);
+            grid-template-rows: repeat(9, 50px);
+            gap: 0;
+            border: 3px solid #222;
+            margin: 20px auto;
+            width: fit-content;
+        }
+
+        .cell {
+            width: 50px;
+            height: 50px;
+            border: 1px solid #ccc;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            cursor: pointer;
+            background: #fff;
+            transition: background 0.2s;
+            position: relative;
+        }
+
+        .cell.fixed {
+            background: #f0f0f0;
+            cursor: default;
+        }
+
+        .cell.selected {
+            background: #d1e7ff !important;
+            border: 2px solid #4d90fe !important;
+        }
+
+        .cell.highlight {
+            background: #fff3cd;
+        }
+
+        .cell.error {
+            background: #ffebee;
+            color: #d32f2f;
+        }
+
+        .main-num {
+            font-size: 22px;
+            font-weight: bold;
+        }
+
+        .mark-wrap {
+            position: absolute;
+            width: 100%;
+            height: 100%;
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            grid-template-rows: repeat(3, 1fr);
+            padding: 2px;
+        }
+        .mark-num {
+            font-size: 10px;
+            color: #888;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+
+        .cell:nth-child(3n) {
+            border-right: 2px solid #222;
+        }
+        .cell:nth-child(9n+1) {
+            border-left: 2px solid #222;
+        }
+        .cell:nth-child(n+19):nth-child(-n+27),
+        .cell:nth-child(n+46):nth-child(-n+54) {
+            border-bottom: 2px solid #222;
+        }
+
+        .controls {
+            margin-top: 20px;
+        }
+
+        .difficulty {
+            margin-bottom: 12px;
+        }
+
+        /* 按钮行统一排版 */
+        .btn-row {
+            display: flex;
+            flex-wrap: wrap;
+            justify-content: center;
+            gap: 8px;
+            margin-bottom: 8px;
+        }
+
+        .difficulty button,
+        .btn-row button {
+            padding: 9px 14px;
+            border: none;
+            border-radius: 5px;
+            background: #667eea;
+            color: #fff;
+            font-size: 14px;
+            cursor: pointer;
+            white-space: nowrap;
+        }
+        .difficulty button.active,
+        .btn-row button.active {
+            background: #764ba2;
+        }
+
+        /* 数字键盘统一大小 */
+        .number-pad {
+            display: grid;
+            grid-template-columns: repeat(5, 1fr);
+            gap: 8px;
+            margin: 20px auto 0;
+            max-width: 300px;
+        }
+        .number-pad button {
+            width: 100%;
+            height: 48px;
+            font-size: 18px;
+            border: 1px solid #ddd;
+            border-radius: 5px;
+            background: #f8f9fa;
+            cursor: pointer;
+            transition: all 0.2s;
+        }
+        .number-pad button:hover:not(:disabled) {
+            background: #e9ecef;
+        }
+        .number-pad button:disabled {
+            background: #ccc;
+            color: #888;
+            cursor: not-allowed;
+        }
+
+        .msg-box {
+            position: fixed;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            padding: 30px 40px;
+            border-radius: 10px;
+            font-size: 24px;
+            font-weight: bold;
+            box-shadow: 0 5px 15px rgba(0,0,0,0.3);
+            display: none;
+            z-index: 999;
+            color: #fff;
+        }
+        .success-msg {
+            background: #4caf50;
+        }
+        .fail-msg {
+            background: #f44336;
+        }
+    </style>
+</head>
+<body>
+    <div class="game-container">
+        <h1>数独游戏</h1>
+        <div class="info">
+            <div>时间: <span id="timer">00:00</span></div>
+            <div>难度: <span id="diff-text">简单</span></div>
+        </div>
+
+        <div class="sudoku-board" id="board"></div>
+
+        <div class="controls">
+            <div class="difficulty">
+                <button class="active" data-level="easy">简单</button>
+                <button data-level="medium">中等</button>
+                <button data-level="hard">困难</button>
+            </div>
+
+            <!-- 合并到同一行的按钮 -->
+            <div class="btn-row">
+                <button id="markBtn" onclick="toggleMarkMode()">开启标记</button>
+                <button onclick="clearAllMark()">清空标记</button>
+                <button onclick="newGame()">新游戏</button>
+                <button onclick="resetBoard()">重置</button>
+            </div>
+        </div>
+
+        <div class="number-pad" id="numPad">
+            <button data-num="1" onclick="inputNumber(1)">1</button>
+            <button data-num="2" onclick="inputNumber(2)">2</button>
+            <button data-num="3" onclick="inputNumber(3)">3</button>
+            <button data-num="4" onclick="inputNumber(4)">4</button>
+            <button data-num="5" onclick="inputNumber(5)">5</button>
+            <button data-num="6" onclick="inputNumber(6)">6</button>
+            <button data-num="7" onclick="inputNumber(7)">7</button>
+            <button data-num="8" onclick="inputNumber(8)">8</button>
+            <button data-num="9" onclick="inputNumber(9)">9</button>
+            <button data-num="0" onclick="inputNumber(0)">清空</button>
+        </div>
+    </div>
+
+    <div class="msg-box success-msg" id="successMsg">恭喜你！全部正确！</div>
+    <div class="msg-box fail-msg" id="failMsg">还有错误，请继续修改！</div>
+
+    <script>
+        let board = [];
+        let solution = [];
+        let markData = [];
+        let selectedCell = null;
+        let timer = null;
+        let seconds = 0;
+        let currentDifficulty = "easy";
+        let isMarkMode = false;
+
+        // 音效对象（Web Audio 无外链，纯本地生成）
+        const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        function playSound(freq, dur, type = 'sine') {
+            const o = audioCtx.createOscillator();
+            const g = audioCtx.createGain();
+            o.type = type;
+            o.frequency.value = freq;
+            o.connect(g);
+            g.connect(audioCtx.destination);
+            o.start();
+            g.gain.value = 0.2;
+            setTimeout(() => {
+                g.gain.value = 0;
+                o.stop();
+            }, dur);
+        }
+
+        window.onload = () => {
+            newGame();
+            // 难度切换 → 自动刷新游戏
+            document.querySelectorAll('.difficulty button').forEach(btn => {
+                btn.addEventListener('click', () => {
+                    document.querySelectorAll('.difficulty button').forEach(b => b.classList.remove('active'));
+                    btn.classList.add('active');
+                    currentDifficulty = btn.dataset.level;
+                    document.getElementById('diff-text').textContent = btn.textContent;
+                    playSound(320, 80);
+                    newGame();
+                });
+            });
+        };
+
+        function toggleMarkMode() {
+            isMarkMode = !isMarkMode;
+            const btn = document.getElementById('markBtn');
+            if (isMarkMode) {
+                btn.textContent = "关闭标记";
+                btn.classList.add('active');
+            } else {
+                btn.textContent = "开启标记";
+                btn.classList.remove('active');
+            }
+            playSound(280, 70);
+        }
+
+        function clearAllMark() {
+            for (let r = 0; r < 9; r++) {
+                for (let c = 0; c < 9; c++) {
+                    markData[r][c] = [];
+                }
+            }
+            renderBoard();
+            playSound(220, 100);
+        }
+
+        function countNumber(num) {
+            let count = 0;
+            for (let r = 0; r < 9; r++) {
+                for (let c = 0; c < 9; c++) {
+                    if (board[r][c] === num) count++;
+                }
+            }
+            return count;
+        }
+
+        function updateNumPadStatus() {
+            for (let n = 1; n <= 9; n++) {
+                const btn = document.querySelector(`.number-pad button[data-num="${n}"]`);
+                btn.disabled = countNumber(n) >= 9;
+            }
+        }
+
+        function isBoardFull() {
+            for (let r = 0; r < 9; r++) {
+                for (let c = 0; c < 9; c++) {
+                    if (board[r][c] === 0) return false;
+                }
+            }
+            return true;
+        }
+
+        function generateFullSolution() {
+            const grid = Array.from({ length: 9 }, () => Array(9).fill(0));
+            fillGrid(grid);
+            return grid;
+        }
+
+        function fillGrid(grid) {
+            for (let row = 0; row < 9; row++) {
+                for (let col = 0; col < 9; col++) {
+                    if (grid[row][col] === 0) {
+                        const nums = shuffle([1,2,3,4,5,6,7,8,9]);
+                        for (let num of nums) {
+                            if (isValid(grid, row, col, num)) {
+                                grid[row][col] = num;
+                                if (fillGrid(grid)) return true;
+                                grid[row][col] = 0;
+                            }
+                        }
+                        return false;
+                    }
+                }
+            }
+            return true;
+        }
+
+        function isValid(grid, row, col, num) {
+            for (let i = 0; i < 9; i++) if (grid[row][i] === num) return false;
+            for (let i = 0; i < 9; i++) if (grid[i][col] === num) return false;
+            const rStart = Math.floor(row / 3) * 3;
+            const cStart = Math.floor(col / 3) * 3;
+            for (let i = 0; i < 3; i++) {
+                for (let j = 0; j < 3; j++) {
+                    if (grid[rStart + i][cStart + j] === num) return false;
+                }
+            }
+            return true;
+        }
+
+        function countSolutions(grid) {
+            let cnt = 0;
+            const g = JSON.parse(JSON.stringify(grid));
+            function dfs(gd) {
+                if (cnt >= 2) return;
+                let row = -1, col = -1;
+                outer:
+                for (let r = 0; r < 9; r++) {
+                    for (let c = 0; c < 9; c++) {
+                        if (gd[r][c] === 0) {
+                            row = r; col = c; break outer;
+                        }
+                    }
+                }
+                if (row === -1) { cnt++; return; }
+                for (let n = 1; n <= 9; n++) {
+                    if (isValid(gd, row, col, n)) {
+                        gd[row][col] = n;
+                        dfs(gd);
+                        gd[row][col] = 0;
+                    }
+                }
+            }
+            dfs(g);
+            return cnt;
+        }
+
+        function shuffle(arr) {
+            return arr.sort(() => Math.random() - 0.5);
+        }
+
+        function generateSudoku(difficulty) {
+            solution = generateFullSolution();
+            board = JSON.parse(JSON.stringify(solution));
+            markData = Array.from({length:9}, () => Array(9).fill([]));
+            const maxRemove = { easy: 40, medium: 48, hard: 55 }[difficulty];
+            let cells = [];
+            for (let r = 0; r < 9; r++) {
+                for (let c = 0; c < 9; c++) cells.push([r,c]);
+            }
+            cells = shuffle(cells);
+            let removed = 0;
+            for (let [r,c] of cells) {
+                if (removed >= maxRemove) break;
+                const temp = board[r][c];
+                board[r][c] = 0;
+                if (countSolutions(board) !== 1) {
+                    board[r][c] = temp;
+                } else {
+                    removed++;
+                }
+            }
+            renderBoard();
+            updateNumPadStatus();
+        }
+
+        function renderBoard() {
+            const boardEl = document.getElementById('board');
+            boardEl.innerHTML = '';
+            for (let row = 0; row < 9; row++) {
+                for (let col = 0; col < 9; col++) {
+                    const cell = document.createElement('div');
+                    cell.className = 'cell';
+                    cell.dataset.row = row;
+                    cell.dataset.col = col;
+
+                    if (board[row][col] !== 0) {
+                        const mainSpan = document.createElement('span');
+                        mainSpan.className = 'main-num';
+                        mainSpan.textContent = board[row][col];
+                        cell.appendChild(mainSpan);
+                        if (solution[row][col] === board[row][col]) {
+                            cell.classList.add('fixed');
+                        }
+                    } else if (markData[row][col].length > 0) {
+                        const markWrap = document.createElement('div');
+                        markWrap.className = 'mark-wrap';
+                        for(let n=1; n<=9; n++){
+                            const markSpan = document.createElement('span');
+                            markSpan.className = 'mark-num';
+                            markSpan.textContent = markData[row][col].includes(n) ? n : '';
+                            markWrap.appendChild(markSpan);
+                        }
+                        cell.appendChild(markWrap);
+                    }
+                    cell.addEventListener('click', () => selectCell(row, col));
+                    boardEl.appendChild(cell);
+                }
+            }
+        }
+
+        function selectCell(row, col) {
+            document.querySelectorAll('.cell').forEach(cell => {
+                cell.classList.remove('highlight', 'selected');
+            });
+            selectedCell = { row, col };
+            const currentCell = document.querySelector(`.cell[data-row="${row}"][data-col="${col}"]`);
+            currentCell.classList.add('selected');
+            const currNum = board[row][col];
+            if (currNum !== 0) {
+                document.querySelectorAll('.cell').forEach(cell => {
+                    if (cell.querySelector('.main-num')?.textContent == currNum) {
+                        cell.classList.add('highlight');
+                    }
+                });
+            }
+        }
+
+        function inputNumber(num) {
+            if (!selectedCell) return;
+            const { row, col } = selectedCell;
+            const isFixed = (solution[row][col] === board[row][col]);
+            if (isFixed) return;
+
+            if (isMarkMode) {
+                if (board[row][col] !== 0) return;
+                let marks = [...markData[row][col]];
+                if (num === 0) {
+                    marks = [];
+                    playSound(180, 90);
+                } else {
+                    const idx = marks.indexOf(num);
+                    if (idx > -1) marks.splice(idx, 1);
+                    else marks.push(num);
+                    playSound(360, 60);
+                }
+                markData[row][col] = marks;
+                renderBoard();
+                selectCell(row, col);
+                return;
+            }
+
+            if (num === 0) {
+                playSound(180, 90);
+            } else {
+                playSound(420, 60);
+            }
+
+            board[row][col] = num;
+            renderBoard();
+            selectCell(row, col);
+            updateNumPadStatus();
+
+            if (isBoardFull()) {
+                checkBoard();
+            }
+        }
+
+        function checkBoard() {
+            let hasError = false;
+            document.querySelectorAll('.cell').forEach((cell, idx) => {
+                const row = Math.floor(idx / 9);
+                const col = idx % 9;
+                cell.classList.remove('error');
+                if (board[row][col] !== solution[row][col]) {
+                    cell.classList.add('error');
+                    hasError = true;
+                }
+            });
+
+            const successMsg = document.getElementById('successMsg');
+            const failMsg = document.getElementById('failMsg');
+            successMsg.style.display = 'none';
+            failMsg.style.display = 'none';
+
+            if (!hasError) {
+                successMsg.style.display = 'block';
+                playSound(520, 200, 'triangle');
+                setTimeout(() => playSound(660, 250, 'triangle'), 220);
+                clearInterval(timer);
+            } else {
+                failMsg.style.display = 'block';
+                playSound(150, 150);
+            }
+        }
+
+        function resetBoard() {
+            for (let i = 0; i < 9; i++) {
+                for (let j = 0; j < 9; j++) {
+                    if (board[i][j] !== solution[i][j]) board[i][j] = 0;
+                }
+            }
+            renderBoard();
+            updateNumPadStatus();
+            playSound(220, 100);
+        }
+
+        function newGame() {
+            clearInterval(timer);
+            seconds = 0;
+            updateTimer();
+            generateSudoku(currentDifficulty);
+            document.getElementById('successMsg').style.display = 'none';
+            document.getElementById('failMsg').style.display = 'none';
+            selectedCell = null;
+            isMarkMode = false;
+            document.getElementById('markBtn').textContent = "开启标记";
+            document.getElementById('markBtn').classList.remove('active');
+            
+            timer = setInterval(() => {
+                seconds++;
+                updateTimer();
+            }, 1000);
+        }
+
+        function updateTimer() {
+            const min = String(Math.floor(seconds / 60)).padStart(2, '0');
+            const sec = String(Math.floor(seconds % 60)).padStart(2, '0');
+            document.getElementById('timer').textContent = `${min}:${sec}`;
+        }
+    </script>
+</body>
+</html>
